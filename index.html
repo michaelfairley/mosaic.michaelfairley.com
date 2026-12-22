@@ -167,6 +167,10 @@ button.spot {
   font-variant-numeric: tabular-nums;
 }
 
+/* The drawn card grows into the full-screen plate, and shrinks back onto the board when done. */
+::view-transition-group(plate) { animation-duration: 450ms; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 250ms; }
+
 @media (prefers-reduced-motion: reduce) {
   .pile .face { transition: none; }
 }
@@ -201,7 +205,6 @@ button.spot {
     <p class="all-done" id="all-done" hidden>All 16 plates built!</p>
     <div class="board-wrap"><div class="board" id="board" aria-label="Baseplate"></div></div>
     <div class="footer">
-      <button id="reshuffle" type="button">Reshuffle</button>
       <button id="restart" type="button">Start over</button>
     </div>
   </section>
@@ -217,7 +220,7 @@ button.spot {
     </div>
     <div class="plate-wrap"><div class="plate" id="plate"></div></div>
     <div class="footer">
-      <button class="primary" id="done" type="button">Done with this plate</button>
+      <button class="primary" id="done" type="button">Done</button>
     </div>
   </section>
 </main>
@@ -304,7 +307,6 @@ function showDeck() {
   $("deck-count").textContent = `${state.done.length} of 16`;
   $("draw").hidden = !left.length;
   $("all-done").hidden = !!left.length;
-  $("reshuffle").hidden = left.length < 2;
   resetRestart();
 
   const pile = $("pile");
@@ -327,9 +329,10 @@ function showDeck() {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "spot";
+        b.dataset.p = p;
         b.textContent = `${plateName(p)} ✓`;
         b.setAttribute("aria-label", `Plate ${plateName(p)}, done. Open its card.`);
-        b.onclick = () => showCard(p);
+        b.onclick = () => morph(b, () => showCard(p), () => $("plate"));
         board.append(b);
       } else {
         const d = document.createElement("span");
@@ -341,16 +344,37 @@ function showDeck() {
   show("deck");
 }
 
+// Moves one element into another's place across a screen change (Safari 18+ view
+// transitions); elsewhere, or with reduced motion, the screen just switches.
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+function morph(from, update, to) {
+  if (!document.startViewTransition || reducedMotion() || !from) return update();
+  from.style.viewTransitionName = "plate";
+  const t = document.startViewTransition(() => {
+    from.style.viewTransitionName = "";
+    update();
+    const el = to();
+    if (el) el.style.viewTransitionName = "plate";
+  });
+  t.finished.finally(() => {
+    for (const el of document.querySelectorAll("[style*='view-transition-name']")) el.style.viewTransitionName = "";
+  });
+}
+const spotFor = (p) => document.querySelector(`.spot[data-p="${p}"]`);
+
 $("pile").onclick = () => {
   const left = remaining();
   if (!left.length) return;
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return showCard(left[0]);
-  $("pile").classList.add("flipping");
-  setTimeout(() => showCard(left[0]), 450);
+  if (reducedMotion()) return showCard(left[0]);
+  const pile = $("pile");
+  pile.classList.add("flipping");
+  setTimeout(() => morph(pile.querySelector(".up"), () => showCard(left[0]), () => $("plate")), 360);
 };
 
+let openPlate = null;   // the plate whose card is showing
 function showCard(p) {
   const m = current;
+  openPlate = p;
   const col = p % 4, row = Math.floor(p / 4);
   $("coord").textContent = plateName(p);
   $("card-count").textContent = `${state.done.length} of 16 done`;
@@ -380,15 +404,14 @@ function showCard(p) {
     }
   }
 
-  const isDone = state.done.includes(p);
-  const btn = $("done");
-  btn.textContent = isDone ? "Not done yet" : "Done with this plate";
-  btn.className = isDone ? "" : "primary";
-  btn.onclick = () => {
-    state.done = isDone ? state.done.filter((x) => x !== p) : [...state.done, p];
-    save(m, state);
+  // Done marks the plate built (a finished plate's card just goes back to its spot).
+  $("done").onclick = () => morph($("plate"), () => {
+    if (!state.done.includes(p)) {
+      state.done = [...state.done, p];
+      save(m, state);
+    }
     showDeck();
-  };
+  }, () => spotFor(p));
   show("card");
   keepAwake();
 }
@@ -402,10 +425,9 @@ $("restart").onclick = () => {
   save(current, state);
   showDeck();
 };
-// Reshuffles the cards still in the pile; finished plates stay finished.
-$("reshuffle").onclick = () => { state.order = shuffled(); save(current, state); showDeck(); };
 $("to-picker").onclick = showPicker;
-$("to-deck").onclick = showDeck;
+$("to-deck").onclick = () => morph($("plate"), showDeck,
+  () => (state.done.includes(openPlate) ? spotFor(openPlate) : $("pile")));
 
 // Keep the screen on while building.
 let wakeLock = null;
