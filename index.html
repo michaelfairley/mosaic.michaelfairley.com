@@ -209,8 +209,6 @@ button.spot {
   <section class="screen" id="deck" hidden>
     <div class="bar">
       <button class="quiet" id="to-picker" type="button">&#8249; Icons</button>
-      <h2 id="deck-title"></h2>
-      <span class="count" id="deck-count"></span>
     </div>
     <div class="draw" id="draw">
       <button class="pile" id="pile" type="button" aria-label="Draw the top card">
@@ -365,8 +363,6 @@ const remaining = () => state.order.filter((p) => !state.done.includes(p));
 
 function showDeck() {
   const left = remaining();
-  $("deck-title").textContent = left.length ? "Draw a card" : "All done";
-  $("deck-count").textContent = `${state.done.length} of 16`;
   $("draw").hidden = !left.length;
   $("all-done").hidden = !!left.length;
 
