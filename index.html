@@ -81,6 +81,11 @@ body {
 .bar h1, .bar h2 { font-family: var(--font-display); font-weight: 600; margin: 0; flex: 1; min-width: 0; text-wrap: balance; }
 .bar h1 { font-size: 30px; }
 .bar h2 { font-size: 24px; }
+.bar-name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: var(--muted);
+}
+.bar-name.solved { color: var(--done); }
 .count { font-family: var(--font-display); font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 button {
   font: inherit; color: inherit; border: 0; cursor: pointer; border-radius: 12px;
@@ -90,6 +95,7 @@ button {
 button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 button.primary { background: var(--accent); color: var(--accent-ink); box-shadow: none; font-family: var(--font-display); font-weight: 600; font-size: 20px; }
 button.quiet { background: transparent; box-shadow: none; color: var(--muted); padding: 0 10px; }
+#done { min-height: 64px; min-width: 220px; padding: 0 40px; border-radius: 16px; font-size: 26px; }
 .footer { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
 
 /* ---- icon picker ---- */
@@ -209,6 +215,7 @@ button.spot {
   <section class="screen" id="deck" hidden>
     <div class="bar">
       <button class="quiet" id="to-picker" type="button">&#8249; Icons</button>
+      <span class="bar-name" id="deck-name"></span>
     </div>
     <div class="draw" id="draw">
       <button class="pile" id="pile" type="button" aria-label="Draw the top card">
@@ -224,6 +231,7 @@ button.spot {
   <section class="screen" id="card" hidden>
     <div class="bar">
       <button class="quiet" id="to-deck" type="button">&#8249; Cards</button>
+      <span class="bar-name" id="card-name"></span>
       <span class="count" id="card-count"></span>
     </div>
     <div class="card-head">
@@ -277,6 +285,14 @@ function shuffled() {
 const unrot13 = (s) => s.replace(/[A-Z]/g, (ch) => String.fromCharCode((ch.charCodeAt(0) - 52) % 26 + 65));
 
 // Dark text on light bricks, light text on dark ones (same rule as the PDFs).
+// What to call an icon: its ROT13 label, or its real name once all 16 plates are done.
+const iconName = (m, done) => (done === 16 ? unrot13(m.label).replace(/-/g, " ") : m.label);
+function showName(id, m) {
+  const el = $(id);
+  el.textContent = iconName(m, state.done.length);
+  el.classList.toggle("solved", state.done.length === 16);
+}
+
 function textColor(hex) {
   const v = parseInt(hex.slice(1), 16);
   const luma = (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255;
@@ -301,7 +317,7 @@ function showPicker() {
     b.type = "button";
     b.className = "icon" + (done === 16 ? " complete" : done ? " started" : "");
     const solved = done === 16;
-    const name = solved ? unrot13(m.label).replace(/-/g, " ") : m.label;
+    const name = iconName(m, done);
     b.innerHTML = `<span class="num">${solved ? "✓" : "??"}</span>` +
       `<span class="progress">${!solved && done ? done + " of 16" : "&nbsp;"}</span>` +
       `<span class="label">${name}</span>`;
@@ -362,6 +378,7 @@ function openIcon(m) {
 const remaining = () => state.order.filter((p) => !state.done.includes(p));
 
 function showDeck() {
+  showName("deck-name", current);
   const left = remaining();
   $("draw").hidden = !left.length;
   $("all-done").hidden = !!left.length;
@@ -435,6 +452,7 @@ function showCard(p) {
   const col = p % 4, row = Math.floor(p / 4);
   $("coord").textContent = plateName(p);
   $("card-count").textContent = `${state.done.length} of 16 done`;
+  showName("card-name", m);
 
   const loc = $("locator");
   loc.replaceChildren();
